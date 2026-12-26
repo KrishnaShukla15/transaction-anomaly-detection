@@ -2,16 +2,16 @@
 
 [Open the Streamlit demo](https://fraud-detection-imkrish.streamlit.app/) · Uses synthetic transactions.
 
-Compare three classifiers on the same transactions. Move the threshold and compare how many genuine transactions get flagged and how many labelled fraud cases get missed.
+Raising the fraud threshold can reduce false alarms while letting more fraud slip through. The dashboard lets you explore this trade-off with logistic regression, a decision tree and a random forest.
 
 ## Run with Python 3.11
 
-Install once with `python -m pip install -r requirements.txt`. In two terminals in this folder run:
+Install once with `python -m pip install -r requirements.txt`. For the synthetic demo, run `python -m streamlit run app.py`. To try the API as well, run these commands in separate terminals.
 
     python -m uvicorn api:app
     python -m streamlit run app.py
 
-The default synthetic demo scores in Streamlit alone. With FRAUD_CSV set, or with USE_LOCAL_API=1, Score example calls FastAPI and compares its response with the dashboard model. See http://127.0.0.1:8000/docs for the prediction request. The first request fits the models in the API process.
+With `FRAUD_CSV` set or `USE_LOCAL_API=1`, **Score example** calls FastAPI and compares its response with the dashboard model. See http://127.0.0.1:8000/docs for the prediction request. The first request fits the models in the API process.
 
 ## Data and evaluation
 
@@ -29,18 +29,8 @@ Use the validation table to compare average precision and false alarms before vi
 
 Run tests with `python -m unittest`.
 
-## Local evaluation
+## Try an experiment
 
-On 67,922 later transactions with 254 positive labels, the threshold of 0.90 chosen on validation gave these Random Forest results:
+On the validation tab, choose a model and raise the threshold. Watch the false alarms and missed cases in the confusion matrix. Then switch from baseline to extended features at the same threshold. Which change made the bigger difference?
 
-| Features | Precision | Recall | F1 | False alarms | Missed cases |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Amount and hour | 20.65% | 67.72% | 0.316 | 661 | 82 |
-| With category and calendar features | 62.30% | 61.81% | 0.621 | 95 | 97 |
-
-The extended model reduced false alarms by 566 but missed 15 additional cases. The private CSV is excluded. The public synthetic demo produces different results.
-
-
-## Browser checks
-
-On each push, GitHub Actions starts Streamlit and exercises the demo in Chrome at 1440 and 390 pixels. Open the run under Actions and download **browser-previews** for the screenshots (retained for seven days). They use the bundled demo, never your local files.
+GitHub Actions uses the synthetic demo for its desktop and mobile screenshots.
