@@ -1,5 +1,7 @@
 # Transaction anomaly detection
 
+[Open the Streamlit demo](https://fraud-detection-imkrish.streamlit.app/) · Uses synthetic transactions.
+
 Compare three classifiers on the same transactions. Move the threshold and compare how many genuine transactions get flagged and how many labelled fraud cases get missed.
 
 ## Run with Python 3.11
