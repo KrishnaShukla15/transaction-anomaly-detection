@@ -53,7 +53,7 @@ class DemoTests(unittest.TestCase):
         from unittest.mock import patch
         ui = AppTest.from_file("app.py").run(timeout=30)
         self.assertFalse(ui.exception)
-        with patch("requests.post", side_effect=lambda url, json, timeout: TestClient(app).post("/predict", json=json)):
+        with patch.dict(os.environ, USE_LOCAL_API="1"), patch("requests.post", side_effect=lambda url, json, timeout: TestClient(app).post("/predict", json=json)):
             ui.button[0].click().run(timeout=30)
             self.assertFalse(ui.exception)
             self.assertTrue(any("Threshold" in item.value for item in [*ui.info, *ui.warning]))

@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import requests
 import streamlit as st
@@ -51,7 +52,8 @@ points = pd.DataFrame({"Recall": recall, "Precision": precision})
 right.line_chart(points.iloc[::max(1, len(points)//1000)], x="Recall", y="Precision", height=220)
 
 st.subheader("Score a transaction")
-st.caption("Requires the local FastAPI service. Scores are not calibrated probabilities.")
+use_api = os.getenv("USE_LOCAL_API") == "1" or bool(os.getenv("FRAUD_CSV"))
+st.caption(("Local FastAPI" if use_api else "In-app scoring") + " · Scores are not calibrated probabilities.")
 a, b = st.columns(2)
 amount = a.number_input("Amount", 0.0, 1e9, 100.0)
 hour = b.slider("Hour", 0, 23, 12)
@@ -61,6 +63,13 @@ if version == "Extended":
     days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     day = days.index(b.selectbox("Day", days))
 if st.button("Score example", type="primary"):
+    if not use_api:
+        x = features([amount], [hour], [day], [category], categories if version == "Extended" else None)
+        score = models[version][name].predict_proba(x)[0, 1]
+        message = st.warning if score >= cut else st.info
+        label = "Flagged for review" if score >= cut else "Below threshold"
+        message(f"{label} · Score {score:.4f} · Threshold {cut:.2f}")
+        st.stop()
     try:
         result = requests.post("http://127.0.0.1:8000/predict", timeout=180,
                                json=dict(model=name, version=version, amount=amount, hour=hour,
