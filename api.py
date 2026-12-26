@@ -16,6 +16,9 @@ def fitted():
 class Transaction(BaseModel):
     amount: float = Field(ge=0, le=1e9)
     hour: int = Field(ge=0, le=23)
+    version: str = "Baseline"
+    category: str | None = None
+    day: int | None = Field(default=None, ge=0, le=6, description="Monday = 0")
     model: str = "Logistic regression"
     threshold: float = Field(default=0.5, ge=0, le=1)
 
@@ -27,8 +30,12 @@ def health():
 
 @app.post("/predict")
 def predict(item: Transaction):
-    models, _, _, source = fitted()
-    if item.model not in models:
+    models, _, _, source, categories = fitted()
+    if item.model not in models.get(item.version, {}):
         raise HTTPException(422, "Unknown model")
-    score = float(models[item.model].predict_proba(features([item.amount], [item.hour]))[0, 1])
+    names = categories if item.version == "Extended" else None
+    if names and (item.day is None or item.category not in names):
+        raise HTTPException(422, "Extended model requires a weekday and known category")
+    x = features([item.amount], [item.hour], [item.day], [item.category], names)
+    score = float(models[item.version][item.model].predict_proba(x)[0, 1])
     return {"source": source, "model": item.model, "score": score, "flagged": score >= item.threshold}

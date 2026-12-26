@@ -2,36 +2,78 @@ import pandas as pd
 import requests
 import streamlit as st
 from sklearn.metrics import confusion_matrix, precision_recall_curve
-from model import train, metrics
+from model import train, metrics, features
 
+st.set_page_config(page_title="Transaction review", layout="wide")
 st.title("Transaction review")
-st.write("How many false alarms come with catching more flagged transactions?")
-models, scores, y, source = st.cache_resource(train)()
-st.info(f"{source} · {len(y):,} evaluation rows · {sum(y):,} labelled positives")
-st.caption("The models use amount and hour only. Scores are not calibrated probabilities. "
-           "Synthetic results do not measure real-world fraud detection.")
-cut = st.slider("Flag scores at or above", 0.0, 1.0, 0.5, 0.01)
-st.dataframe(pd.DataFrame({k: metrics(y, v, cut) for k, v in scores.items()}).T.round(3))
-name = st.selectbox("Inspect model", list(models))
-s = scores[name]
+try:
+    models, scores, labels, source, categories = st.cache_resource(train)()
+except (OSError, ValueError) as error:
+    st.error(str(error))
+    st.stop()
+
+st.caption(f"{source} · Earlier 65% for training, next 15% for validation, latest 20% for testing. "
+           "Baseline uses amount and hour. Extended adds category, weekday and weekend.")
+with st.sidebar:
+    st.header("Experiment")
+    version = st.radio("Features", list(models), index=1)
+    name = st.selectbox("Model", list(models[version]), index=2)
+    cut = st.slider("Flag scores at or above", 0.0, 1.0, 0.50, 0.01)
+    st.caption("Choose settings on validation data before checking the test period.")
+    period = st.radio("Period", ["Validation", "Test"])
+
+y = labels[period]
+s = scores[period][version, name]
 cm = confusion_matrix(y, s >= cut)
-st.subheader("Confusion matrix")
-st.table(pd.DataFrame(cm, index=["Actual normal", "Actual fraud"], columns=["Passed", "Flagged"]))
-st.write(f"{cm[0,1]} false alarms and {cm[1,0]} missed cases at this threshold.")
+st.subheader(f"{period} · {name} · {version}")
+for col, title, value in zip(st.columns(4), ["Rows", "Fraud detected", "False alarms", "Missed fraud"],
+                             [f"{len(y):,}", f"{cm[1,1]} of {y.sum()}", f"{cm[0,1]:,}", cm[1,0]]):
+    col.metric(title, value)
+
+table = pd.DataFrame([{"Features": v, "Model": n, **metrics(y, score, cut)}
+                      for (v, n), score in scores[period].items()])
+st.dataframe(table.round(4), hide_index=True, use_container_width=True)
+st.caption("Average precision summarizes performance across thresholds. Compare precision and recall at the selected threshold.")
+st.download_button("Download metrics CSV", table.assign(source=source, period=period, threshold=cut,
+                   rows=len(y), positives=int(y.sum())).to_csv(index=False), "metrics.csv", "text/csv")
+
+left, right = st.columns(2)
+left.subheader("Confusion matrix")
+matrix = pd.DataFrame(cm, index=["Actual normal", "Actual fraud"], columns=["Passed", "Flagged"])
+def shade(data):
+    return pd.DataFrame([["background-color:#186358;color:white", "background-color:#963f31;color:white"],
+                         ["background-color:#963f31;color:white", "background-color:#186358;color:white"]],
+                        index=data.index, columns=data.columns)
+left.table(matrix.style.apply(shade, axis=None))
+right.subheader("Precision vs recall")
 precision, recall, _ = precision_recall_curve(y, s)
 points = pd.DataFrame({"Recall": recall, "Precision": precision})
-st.line_chart(points.iloc[::max(1, len(points)//1000)], x="Recall", y="Precision")
-st.subheader("Try the local FastAPI service")
-amount = st.number_input("Amount", 0.0, 1e9, 100.0)
-hour = st.slider("Hour", 0, 23, 12)
-if st.button("Score example"):
+right.line_chart(points.iloc[::max(1, len(points)//1000)], x="Recall", y="Precision", height=220)
+
+st.subheader("Score a transaction")
+st.caption("Requires the local FastAPI service. Scores are not calibrated probabilities.")
+a, b = st.columns(2)
+amount = a.number_input("Amount", 0.0, 1e9, 100.0)
+hour = b.slider("Hour", 0, 23, 12)
+day = category = None
+if version == "Extended":
+    category = a.selectbox("Category", categories)
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    day = days.index(b.selectbox("Day", days))
+if st.button("Score example", type="primary"):
     try:
-        result = requests.post("http://127.0.0.1:8000/predict", timeout=60,
-                               json=dict(model=name, amount=amount, hour=hour, threshold=cut))
+        result = requests.post("http://127.0.0.1:8000/predict", timeout=180,
+                               json=dict(model=name, version=version, amount=amount, hour=hour,
+                                         day=day, category=category, threshold=cut))
         result.raise_for_status()
-        if result.json()["source"] != source:
-            st.warning("Restart both services with the same data source.")
+        data = result.json()
+        x = features([amount], [hour], [day], [category], categories if version == "Extended" else None)
+        local = models[version][name].predict_proba(x)[0, 1]
+        if data["source"] != source or abs(local - data["score"]) > 1e-6:
+            st.warning("Scores or sources differ. Restart both services with the same CSV and code.")
         else:
-            st.json(result.json())
+            message = st.warning if data["flagged"] else st.info
+            label = "Flagged for review" if data["flagged"] else "Below threshold"
+            message(f"{label} · Score {local:.4f} · Threshold {cut:.2f}")
     except requests.RequestException:
-        st.error("Check that uvicorn api:app is running locally on port 8000.")
+        st.error("Check that the updated API is running on port 8000 with the same CSV.")

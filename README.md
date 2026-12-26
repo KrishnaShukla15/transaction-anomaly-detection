@@ -17,8 +17,12 @@ The default 6,000 generated transactions have an artificial amount and hour patt
 
     $env:FRAUD_CSV = "C:\private\credit_card_fraud.csv"
 
-Keep the file outside Git. Restart both processes when switching data. Only `trans_date_trans_time`, `amt` and `is_fraud` are read. Invalid dates, labels outside 0/1 and amounts outside 0 to 1 billion are dropped.
+Keep the file outside Git. Both terminals need the same path. Restart both when switching datasets. Required columns are trans_date_trans_time, amt, category and is_fraud. Invalid dates, invalid binary labels and amounts outside 0 to 1 billion are excluded.
 
-The first roughly 80% of rows train three class-weighted models. The later rows evaluate them. Equal timestamps stay together. Logistic regression scales the log amount and hour using training statistics only. The tree and forest use the unscaled log amount and hour. Scores are for comparison only. Use a separate future test period before reporting performance after threshold tuning.
+Compare two versions of each classifier on identical chronological splits. The first 65% trains the models, the next 15% is for choosing thresholds and the last 20% is for reporting. Timestamp ties stay together. The previous dashboard already displayed results for the last period, so a fresh later dataset would be needed for an independent final check.
 
-Run `python -m unittest` with synthetic data. No private dataset is needed.
+Baseline uses log amount and hour. Extended adds weekday (Monday = 0), a weekend flag and one column per training category. Unseen evaluation categories have all category indicators off. Use at most 50 training categories.
+
+Use the validation table to compare average precision and false alarms before viewing test results. Scores are class-weighted and not calibrated. Downloaded CSVs contain aggregate metrics only.
+
+Run tests with `python -m unittest`.
