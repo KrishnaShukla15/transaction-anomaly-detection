@@ -32,6 +32,28 @@ class DemoTests(unittest.TestCase):
         body.update(day=2, category="travel")
         self.assertEqual(client.post("/predict", json=body).status_code, 200)
 
+    def test_csv(self):
+        import tempfile
+        from unittest.mock import patch
+        from model import transactions, train
+        df, _ = transactions()
+        df = df.rename(columns={"time": "trans_date_trans_time"})
+        df.loc[5000:, "category"] = "new_category"
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "sample.csv")
+            df.to_csv(path, index=False)
+            with patch.dict(os.environ, FRAUD_CSV=path):
+                _, _, labels, source, categories = train()
+                self.assertEqual(source, "Local CSV")
+                self.assertNotIn("new_category", categories)
+                self.assertEqual(len(labels["Test"]), 1200)
+
     def test_app(self):
         from streamlit.testing.v1 import AppTest
-        self.assertFalse(AppTest.from_file("app.py").run(timeout=30).exception)
+        from unittest.mock import patch
+        ui = AppTest.from_file("app.py").run(timeout=30)
+        self.assertFalse(ui.exception)
+        with patch("requests.post", side_effect=lambda url, json, timeout: TestClient(app).post("/predict", json=json)):
+            ui.button[0].click().run(timeout=30)
+            self.assertFalse(ui.exception)
+            self.assertTrue(any("Threshold" in item.value for item in [*ui.info, *ui.warning]))
