@@ -31,6 +31,6 @@ Run tests with `python -m unittest`.
 
 ## Try an experiment
 
-On the validation tab, choose a model and raise the threshold. Watch the false alarms and missed cases in the confusion matrix. Then switch from baseline to extended features at the same threshold. Which change made the bigger difference?
+Select **Validation** in the sidebar and choose a model. Raise the threshold from 0.50 to 0.80 and compare false alarms and missed cases in the confusion matrix. Then switch from baseline to extended features at the same threshold. Which change made the bigger difference?
 
 GitHub Actions uses the synthetic demo for its desktop and mobile screenshots.
