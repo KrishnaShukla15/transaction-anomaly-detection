@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -16,10 +17,10 @@ def fitted():
 class Transaction(BaseModel):
     amount: float = Field(ge=0, le=1e9)
     hour: int = Field(ge=0, le=23)
-    version: str = "Baseline"
+    version: Literal["Baseline", "Extended"] = "Baseline"
     category: str | None = None
     day: int | None = Field(default=None, ge=0, le=6, description="Monday = 0")
-    model: str = "Logistic regression"
+    model: Literal["Logistic regression", "Decision tree", "Random forest"] = "Logistic regression"
     threshold: float = Field(default=0.5, ge=0, le=1)
 
 

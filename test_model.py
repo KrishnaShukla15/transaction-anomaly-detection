@@ -25,6 +25,18 @@ class DemoTests(unittest.TestCase):
         result = client.post("/predict", json={"amount": 10, "hour": 8}).json()
         self.assertEqual(result["flagged"], result["score"] >= .5)
 
+    def test_invalid_options_do_not_train(self):
+        from unittest.mock import patch
+        client = TestClient(app)
+        with patch("api.fitted") as fit:
+            for field in ("model", "version"):
+                with self.subTest(field=field):
+                    body = {"amount": 10, "hour": 8, field: "unknown"}
+                    response = client.post("/predict", json=body)
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(response.json()["detail"][0]["loc"][-1], field)
+            fit.assert_not_called()
+
     def test_extended(self):
         client = TestClient(app)
         body = dict(version="Extended", amount=500, hour=14, model="Random forest")
