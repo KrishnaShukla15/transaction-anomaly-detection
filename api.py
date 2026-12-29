@@ -31,12 +31,15 @@ def health():
 
 @app.post("/predict")
 def predict(item: Transaction):
+    extended_error = "Extended model requires a weekday and known category"
+    if item.version == "Extended" and (item.day is None or item.category is None):
+        raise HTTPException(422, extended_error)
     models, _, _, source, categories = fitted()
     if item.model not in models.get(item.version, {}):
         raise HTTPException(422, "Unknown model")
     names = categories if item.version == "Extended" else None
-    if names and (item.day is None or item.category not in names):
-        raise HTTPException(422, "Extended model requires a weekday and known category")
+    if names is not None and item.category not in names:
+        raise HTTPException(422, extended_error)
     x = features([item.amount], [item.hour], [item.day], [item.category], names)
     score = float(models[item.version][item.model].predict_proba(x)[0, 1])
     return {"source": source, "model": item.model, "score": score, "flagged": score >= item.threshold}

@@ -35,6 +35,11 @@ class DemoTests(unittest.TestCase):
                     response = client.post("/predict", json=body)
                     self.assertEqual(response.status_code, 422)
                     self.assertEqual(response.json()["detail"][0]["loc"][-1], field)
+            for missing in ("day", "category"):
+                with self.subTest(missing=missing):
+                    body = dict(version="Extended", amount=10, hour=8, day=2, category="travel")
+                    del body[missing]
+                    self.assertEqual(client.post("/predict", json=body).status_code, 422)
             fit.assert_not_called()
 
     def test_extended(self):
